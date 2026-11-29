@@ -1,0 +1,88 @@
+{
+  "topics": [
+    {
+      "name": "Stroke",
+      "description": "Spot the signs and act fast.",
+      "lesson": [
+        ["scene", "", "At the market, Lola Rosa suddenly looks unwell.", "store"],
+        ["say", "Lola Rosa", "My arm feels weak, and my words are coming out funny...", "elderly"],
+        ["say", "You", "Lola, can you smile for me? Can you lift both arms?", "person"],
+        ["scene", "", "Check the signs: F.A.S.T.", "search"],
+        ["say", "You", "Face: one side drooping? Arms: one arm falling? Speech: slurred?", "search"],
+        ["tip", "", "F.A.S.T. = Face drooping, Arm weakness, Speech trouble, Time to call 911.", "idea"],
+        ["scene", "", "Time matters. Act now!", "phone"],
+        ["say", "You", "Someone call 911! I think she is having a stroke!", "phone"],
+        ["say", "You", "(to the operator) It started about 10 minutes ago.", "phone"],
+        ["say", "You", "Please sit down, Lola. No food or water now. Help is coming.", "person"],
+        ["tip", "", "Do not give food, drink, or medicine. Tell 911 when the symptoms started.", "idea"]
+      ],
+      "questions": [
+        {"q": "Someone's face droops on one side and their speech is slurred. What do you do first?",
+         "e": "These are signs of a stroke. Every minute matters, so call for help right away (911) and note when the symptoms started. Don't give food, drink, or medicine.",
+         "c": [["Give them water", 0], ["Call emergency services now", 1], ["Let them sleep", 0], ["Give them aspirin", 0]]},
+        {"q": "What detail is most useful to tell the emergency operator about a stroke?",
+         "e": "Stroke treatment depends on time. Knowing when the symptoms started helps the doctors choose the right treatment.",
+         "c": [["What they ate today", 0], ["When the symptoms started", 1], ["Their favorite hospital", 0], ["Their job", 0]]},
+        {"q": "While waiting for help, a person with stroke signs says they are thirsty. What do you do?",
+         "e": "A stroke can make swallowing hard, so food or drink may cause choking. Keep them calm and comfortable until help arrives.",
+         "c": [["Give small sips of water", 0], ["Give them a snack", 0], ["Do not give anything to eat or drink", 1], ["Give a pain pill", 0]]}
+      ]
+    },
+    {
+      "name": "Choking",
+      "description": "When someone cannot breathe.",
+      "lesson": [
+        ["scene", "", "Lunch at home. Kuya suddenly stops eating.", "food"],
+        ["say", "Kuya", "(grabs his throat and cannot speak)", "scared"],
+        ["say", "You", "Are you choking? Can you cough?", "person"],
+        ["tip", "", "Coughing loudly? Let them keep coughing. It is the best way to clear the blockage.", "idea"],
+        ["scene", "", "He cannot cough, speak, or breathe!", "warning"],
+        ["say", "You", "Someone call 911! I will help him now.", "phone"],
+        ["say", "You", "First: 5 back blows between the shoulder blades.", "hand"],
+        ["say", "You", "Next: 5 abdominal thrusts. Fist above the belly button, pull in and up.", "hand"],
+        ["tip", "", "Repeat back blows and thrusts until it comes out or help arrives.", "idea"],
+        ["say", "Kuya", "*cough!* ... Thank you. I can breathe again.", "happy"],
+        ["tip", "", "If the person becomes limp and stops responding, call 911 and start CPR.", "idea"]
+      ],
+      "questions": [
+        {"q": "An adult is clutching their throat. They cannot cough, speak, or breathe. What do you do?",
+         "e": "When a person cannot cough, speak, or breathe, the airway is blocked. Act fast with back blows and abdominal thrusts, and call for help if the object does not come out.",
+         "c": [["Give them water", 0], ["Tell them to lie down", 0], ["Give back blows and abdominal thrusts", 1], ["Wait and watch", 0]]},
+        {"q": "An adult is choking but can still cough loudly. What should you do?",
+         "e": "A loud cough means some air is moving. Coughing is the best way to clear the blockage. Stay with them, and act if they cannot cough, speak, or breathe.",
+         "c": [["Hit their back hard right away", 0], ["Encourage them to keep coughing", 1], ["Give them water", 0], ["Make them lie down", 0]]},
+        {"q": "A choking adult becomes limp and stops responding. What do you do?",
+         "e": "A person who is unresponsive and not breathing needs emergency help and CPR right away. Call 911 and start CPR if you know how, or follow the operator's instructions.",
+         "c": [["Give them water", 0], ["Shake them awake", 0], ["Call for emergency help and start CPR", 1], ["Wait for them to wake up", 0]]}
+      ]
+    },
+    {
+      "name": "Bleeding",
+      "description": "Cuts and nosebleeds.",
+      "lesson": [
+        ["scene", "", "In the kitchen, a knife slips and Ate cuts her hand.", "kitchen"],
+        ["say", "Ate", "Ouch! It is bleeding a lot!", "scared"],
+        ["say", "You", "Stay calm and sit down. I will help you.", "person"],
+        ["tip", "", "Protect yourself. Use gloves or a clean plastic bag if you can.", "idea"],
+        ["scene", "", "Press firmly on the wound.", "hand"],
+        ["say", "You", "I am pressing a clean cloth firmly on the cut.", "hand"],
+        ["say", "Ate", "It is soaking through the cloth!", "scared"],
+        ["say", "You", "I will not remove it. I will add another cloth on top and keep pressing.", "hand"],
+        ["tip", "", "Do not remove soaked cloths. Add more on top and keep pressing.", "idea"],
+        ["say", "You", "If it does not stop, we call 911.", "phone"],
+        ["tip", "", "Nosebleed? Sit, lean forward, and pinch the soft part of the nose for about 10 minutes.", "idea"]
+      ],
+      "questions": [
+        {"q": "A deep cut is bleeding heavily. What do you do first?",
+         "e": "Firm, direct pressure is the best way to slow heavy bleeding. Call for emergency help if it does not stop.",
+         "c": [["Wash it for 10 minutes", 0], ["Press firmly on it with a clean cloth", 1], ["Tie a tight string above it", 0], ["Wait for it to stop", 0]]},
+        {"q": "Blood soaks through the cloth you are pressing on a wound. What do you do?",
+         "e": "Taking the cloth off can break the clot that is forming. Add more cloth on top and keep pressing firmly.",
+         "c": [["Take the cloth off and start again", 0], ["Add another cloth on top and keep pressing", 1], ["Stop pressing", 0], ["Wipe the wound clean", 0]]},
+        {"q": "A person has a nosebleed. What is the right way to help?",
+         "e": "Leaning forward keeps blood from running down the throat. Pinch the soft part of the nose for about 10 minutes. Get medical help if it does not stop.",
+         "c": [["Tilt their head back", 0], ["Have them lie flat", 0], ["Have them sit, lean forward, and pinch the soft part of the nose", 1], ["Push tissue deep into the nose", 0]]}
+      ]
+    }
+  ]
+}
