@@ -367,7 +367,7 @@ function InfoTab() {
         <InfoCard icon="info-outline" title="About">
           <Line t="SagipBuhay, version 1.0 (proof of concept)." />
           <Line t="A school project: first-aid learning and testing game." />
-          <Line t="Made by: Arniel Trillo, Andrei Navarro, Daniel Mondragon" />
+          <Line t="Made by: Arniel Trillo, Ruben Antonio, Daniel Mondragon" />
         </InfoCard>
       </ScrollView>
     </PageBox>

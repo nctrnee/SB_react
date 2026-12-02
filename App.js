@@ -10,7 +10,8 @@ import { WelcomeScreen, LoginScreen, SignUpScreen } from './auth';
 import { MainShell, TopicScreen, ScoreDetailScreen, LearnScreen, TestScreen } from './shell';
 import { ResultScreen } from './test';
 
-const Stack = createNativeStackNavigator();
+
+
 
 // Same page color as the Flutter theme (ColorScheme.fromSeed 0xFFC62828).
 const theme = {
@@ -28,10 +29,13 @@ const appBar = {
   contentStyle: { backgroundColor: C.surface },
 };
 
+const Stack = createNativeStackNavigator();
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
-
+  
+  
   useEffect(() => {
     AppDb.open().then(() => setReady(true)).catch((e) => setError(String(e)));
   }, []);

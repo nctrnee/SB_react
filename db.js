@@ -26,6 +26,8 @@ export class AuthError extends Error {}
 // ---------------------------------------------------------------------------
 // Database
 // ---------------------------------------------------------------------------
+const DB_NAME = 'sagipbuhay_v5.db'; // bumped from v3 to start from a clean file
+
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, created_at TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS topics (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL)',
@@ -37,45 +39,108 @@ const SCHEMA = [
 ];
 
 let db;
+let ready = null;
 
 async function hash(username, password) {
-  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${username.toLowerCase()}:${password}`);
+  return Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    `${username.toLowerCase()}:${password}`
+  );
 }
 
 async function seed() {
-  const row = await db.getFirstAsync('SELECT COUNT(*) AS n FROM topics');
-  if (row.n > 0) return;
-  await db.withTransactionAsync(async () => {
-    for (const t of content.topics) {
-      const r = await db.runAsync('INSERT INTO topics (name, description) VALUES (?, ?)', [t.name, t.description]);
-      const topicId = r.lastInsertRowId;
-      for (let i = 0; i < t.lesson.length; i++) {
-        const s = t.lesson[i];
+  const t = await db.getFirstAsync('SELECT COUNT(*) AS n FROM topics');
+  const l = await db.getFirstAsync('SELECT COUNT(*) AS n FROM lesson_steps');
+  const q = await db.getFirstAsync('SELECT COUNT(*) AS n FROM questions');
+  if (t.n > 0 && l.n > 0 && q.n > 0) return;
+
+  await db.runAsync('DELETE FROM score_answers');
+  await db.runAsync('DELETE FROM scores');
+  await db.runAsync('DELETE FROM choices');
+  await db.runAsync('DELETE FROM questions');
+  await db.runAsync('DELETE FROM lesson_steps');
+  await db.runAsync('DELETE FROM topics');
+
+  for (const topic of content.topics) {
+    const r = await db.runAsync(
+      'INSERT INTO topics (name, description) VALUES (?, ?)',
+      [topic.name, topic.description]
+    );
+    const topicId = r.lastInsertRowId;
+
+    const lesson = topic.lesson || [];
+    for (let i = 0; i < lesson.length; i++) {
+      const s = lesson[i];
+      await db.runAsync(
+        'INSERT INTO lesson_steps (topic_id, step_no, kind, speaker, message, icon) VALUES (?, ?, ?, ?, ?, ?)',
+        [topicId, i + 1, s[0], s[1] ?? null, s[2], s[3] ?? null]
+      );
+    }
+
+    for (const qu of topic.questions || []) {
+      const qr = await db.runAsync(
+        'INSERT INTO questions (topic_id, scenario, explanation) VALUES (?, ?, ?)',
+        [topicId, qu.q, qu.e]
+      );
+      for (const c of qu.c) {
         await db.runAsync(
-          'INSERT INTO lesson_steps (topic_id, step_no, kind, speaker, message, icon) VALUES (?, ?, ?, ?, ?, ?)',
-          [topicId, i + 1, s[0], s[1], s[2], s[3]]
+          'INSERT INTO choices (question_id, choice_text, is_correct) VALUES (?, ?, ?)',
+          [qr.lastInsertRowId, c[0], c[1] ? 1 : 0]
         );
       }
-      for (const q of t.questions) {
-        const qr = await db.runAsync('INSERT INTO questions (topic_id, scenario, explanation) VALUES (?, ?, ?)', [topicId, q.q, q.e]);
-        for (const c of q.c) {
-          await db.runAsync('INSERT INTO choices (question_id, choice_text, is_correct) VALUES (?, ?, ?)', [qr.lastInsertRowId, c[0], c[1] ? 1 : 0]);
-        }
-      }
     }
-  });
+  }
 }
 
+const lessonCache = new Map();
+
+function shuffle(a) {
+  const x = [...a];
+  for (let i = x.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [x[i], x[j]] = [x[j], x[i]];
+  }
+  return x;
+}
+
+function questionsFor(topicId) {
+  let qid = 0, cid = 0;
+  const out = [];
+  content.topics.forEach((t, ti) => {
+    (t.questions || []).forEach((qu) => {
+      qid++;
+      const choices = qu.c.map((c) => ({ id: ++cid, text: c[0], isCorrect: !!c[1] }));
+      if (ti + 1 === Number(topicId)) {
+        out.push({ id: qid, scenario: qu.q, explanation: qu.e, choices });
+      }
+    });
+  });
+  return out;
+}
 export const AppDb = {
-  async open() {
-    db = await SQLite.openDatabaseAsync('sagipbuhay.db');
-    await db.execAsync('PRAGMA foreign_keys = ON;');
-    for (const sql of SCHEMA) await db.execAsync(sql);
-    await seed();
+  open() {
+    if (!ready) {
+      ready = (async () => {
+        try {
+          console.log('DB: opening');
+          db = await SQLite.openDatabaseAsync(DB_NAME);
+          for (const sql of SCHEMA) await db.execAsync(sql);
+          console.log('DB: seeding');
+          await seed();
+          console.log('DB: ready');
+        } catch (e) {
+          console.log('DB: open failed', e);
+          ready = null; // allow a retry on the next call
+          throw e;
+        }
+      })();
+    }
+    return ready;
   },
 
   // ---- accounts ----
   async signUp(username, displayName, password) {
+    await AppDb.open();
     const name = username.trim();
     const taken = await db.getAllAsync('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [name]);
     if (taken.length > 0) throw new AuthError('That username is already taken.');
@@ -88,6 +153,7 @@ export const AppDb = {
   },
 
   async login(username, password) {
+    await AppDb.open();
     const rows = await db.getAllAsync('SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username.trim()]);
     if (rows.length === 0) throw new AuthError('Wrong username or password.');
     const r = rows[0];
@@ -97,63 +163,64 @@ export const AppDb = {
 
   // ---- learning and testing ----
   async topics() {
+    await AppDb.open();
     const rows = await db.getAllAsync(
       'SELECT t.id, t.name, t.description, COUNT(q.id) AS n FROM topics t LEFT JOIN questions q ON q.topic_id = t.id GROUP BY t.id ORDER BY t.id'
     );
     return rows.map((r) => ({ id: r.id, name: r.name, description: r.description, questionCount: r.n }));
   },
 
-  async lessonSteps(topicId) {
-    const rows = await db.getAllAsync('SELECT * FROM lesson_steps WHERE topic_id = ? ORDER BY step_no', [topicId]);
-    return rows.map((r) => ({ kind: r.kind, speaker: r.speaker || '', message: r.message, icon: r.icon || '' }));
-  },
-
-  async loadQuestions(topicId, limit = 10) {
-    const qRows = await db.getAllAsync(
-      'SELECT id, scenario, explanation FROM questions WHERE topic_id = ? ORDER BY RANDOM() LIMIT ?',
-      [topicId, limit]
-    );
-    const list = [];
-    for (const q of qRows) {
-      const cRows = await db.getAllAsync(
-        'SELECT id, choice_text, is_correct FROM choices WHERE question_id = ? ORDER BY RANDOM()',
-        [q.id]
-      );
-      list.push({
-        id: q.id,
-        scenario: q.scenario,
-        explanation: q.explanation,
-        choices: cRows.map((c) => ({ id: c.id, text: c.choice_text, isCorrect: c.is_correct === 1 })),
-      });
-    }
-    return list;
-  },
-
+async lessonSteps(topicId) {
+  const t = content.topics[Number(topicId) - 1];
+  return ((t && t.lesson) || []).map((s) => ({
+    kind: s[0],
+    speaker: s[1] || '',
+    message: s[2],
+    icon: s[3] || '',
+  }));
+},
+ async loadQuestions(topicId, limit = 10) {
+  return shuffle(questionsFor(topicId))
+    .slice(0, limit)
+    .map((q) => ({ ...q, choices: shuffle(q.choices) }));
+},
   // ---- records ----
-  async saveGame({ userId, topicId, score, total, livesLeft, status, answers }) {
-    await db.withTransactionAsync(async () => {
-      const r = await db.runAsync(
-        'INSERT INTO scores (user_id, topic_id, score, total, lives_left, status, played_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [userId, topicId, score, total, livesLeft < 0 ? 0 : livesLeft, status, new Date().toISOString()]
-      );
-      for (const a of answers) {
-        await db.runAsync(
-          'INSERT INTO score_answers (score_id, question_id, choice_id, is_correct, seconds_used) VALUES (?, ?, ?, ?, ?)',
-          [r.lastInsertRowId, a.questionId, a.choiceId, a.isCorrect ? 1 : 0, a.secondsUsed]
-        );
-      }
-    });
-  },
+async saveGame({ userId, topicId, score, total, livesLeft, status, answers }) {
+  await AppDb.open();
+  if (!userId) { console.log('DB: guest, skip'); return; }
+
+  console.log('A: before read');
+  const test = db.getFirstSync('SELECT 1 AS x');
+  console.log('B: read works', test);
+
+  const r = db.runSync(
+    'INSERT INTO scores (user_id, topic_id, score, total, lives_left, status, played_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [userId, Number(topicId), score ?? 0, total ?? 0, Math.max(livesLeft ?? 0, 0), status ?? 'done', new Date().toISOString()]
+  );
+  console.log('C: score row saved', r.lastInsertRowId);
+
+  for (const a of answers || []) {
+    db.runSync(
+      'INSERT INTO score_answers (score_id, question_id, choice_id, is_correct, seconds_used) VALUES (?, ?, ?, ?, ?)',
+      [r.lastInsertRowId, a.questionId ?? 0, a.choiceId ?? null, a.isCorrect ? 1 : 0, a.secondsUsed ?? 0]
+    );
+  }
+  console.log('D: game saved');
+},
 
   async scoresFor(userId) {
+    await AppDb.open();
     const rows = await db.getAllAsync(
       'SELECT s.id, t.name AS topic, s.score, s.total, s.status, s.played_at FROM scores s JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ? ORDER BY s.played_at DESC',
       [userId]
     );
-    return rows.map((r) => ({ id: r.id, topic: r.topic, score: r.score, total: r.total, status: r.status, playedAt: r.played_at }));
+    return rows.map((r) => ({
+      id: r.id, topic: r.topic, score: r.score, total: r.total, status: r.status, playedAt: r.played_at,
+    }));
   },
 
   async answersFor(scoreId) {
+    await AppDb.open();
     const rows = await db.getAllAsync(
       `SELECT q.scenario, q.explanation, c.choice_text AS picked, a.is_correct, a.seconds_used,
         (SELECT choice_text FROM choices WHERE question_id = q.id AND is_correct = 1 LIMIT 1) AS correct_text
@@ -164,12 +231,17 @@ export const AppDb = {
       [scoreId]
     );
     return rows.map((r) => ({
-      scenario: r.scenario, explanation: r.explanation, picked: r.picked,
-      correct: r.correct_text || '', isCorrect: r.is_correct === 1, seconds: r.seconds_used,
+      scenario: r.scenario,
+      explanation: r.explanation,
+      picked: r.picked,
+      correct: r.correct_text || '',
+      isCorrect: r.is_correct === 1,
+      seconds: r.seconds_used,
     }));
   },
 
   async statsFor(userId) {
+    await AppDb.open();
     const g = await db.getFirstAsync('SELECT COUNT(*) AS n FROM scores WHERE user_id = ?', [userId]);
     const b = await db.getFirstAsync(
       'SELECT score, total FROM scores WHERE user_id = ? AND total > 0 ORDER BY (score * 1.0 / total) DESC, score DESC LIMIT 1',

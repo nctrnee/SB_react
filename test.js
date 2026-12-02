@@ -66,18 +66,38 @@ export default function TestScreen({ route, navigation }) {
   };
 
   const finish = async () => {
-    setSaving(true);
-    const total = answers.current.length;
-    const status = statusFor(score, total);
-    const user = Session.user;
-    if (user) {
-      await AppDb.saveGame({
-        userId: user.id, topicId: topic.id, score, total, livesLeft: lives, status, answers: answers.current,
-      });
+  setSaving(true);
+  const total = answers.current.length;
+  const status = statusFor(score, total);
+  const user = Session.user;
+  let saved = false;
+
+  if (user) {
+    try {
+      await Promise.race([
+        AppDb.saveGame({
+          userId: user.id,
+          topicId: topic.id,
+          score,
+          total,
+          livesLeft: lives,
+          status,
+          answers: answers.current,
+        }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Save timed out')), 8000)
+        ),
+      ]);
+      saved = true;
       bumpRefresh();
+    } catch (e) {
+      console.log('SAVE FAILED', e);
     }
-    navigation.replace('Result', { topic, score, total, livesLeft: lives, status, saved: !!user });
-  };
+  }
+
+  setSaving(false);
+  navigation.replace('Result', { topic, score, total, livesLeft: lives, status, saved });
+};
 
   const next = () => {
     if (finished) {

@@ -74,14 +74,43 @@ function Typewriter({ text, style, prefix }) {
  *  arrow keys) to play the story forward or step back. */
 export default function LearnScreen({ route, navigation }) {
   const { topic } = route.params;
+  const topicId = topic && topic.id;
+
   const [steps, setSteps] = useState([]);
   const [index, setIndex] = useState(0);
   const [forward, setForward] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
+  // Load the lesson. Depends on the id number only, and always ends loading.
   useEffect(() => {
-    AppDb.lessonSteps(topic.id).then((list) => { setSteps(list); setIndex(0); setLoading(false); });
-  }, []);
+    let alive = true;
+    console.log('LEARN: start, topic.id =', topicId);
+
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Loading timed out. Please go back and try again.')), 30000)
+    );
+
+    Promise.race([AppDb.lessonSteps(topicId), timeout])
+      .then((list) => {
+        console.log('LEARN: got steps =', list && list.length);
+        if (!alive) return;
+        setSteps(list || []);
+        setIndex(0);
+      })
+      .catch((e) => {
+        console.log('LEARN: error', e);
+        if (alive) setError(String(e && e.message ? e.message : e));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+
+    return () => {
+      alive = false;
+      console.log('LEARN: cleanup');
+    };
+  }, [topicId]);
 
   const atEnd = steps.length === 0 || index >= steps.length - 1;
   const next = () => { if (!atEnd) { setForward(true); setIndex((i) => i + 1); } };
@@ -101,8 +130,27 @@ export default function LearnScreen({ route, navigation }) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  if (loading) return <View style={{ flex: 1, justifyContent: 'center' }}><Text style={{ textAlign: 'center' }}>Loading...</Text></View>;
-  if (steps.length === 0) return <View style={{ flex: 1, justifyContent: 'center' }}><Text style={{ textAlign: 'center' }}>No lesson yet for this topic.</Text></View>;
+  if (error) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+        <Text style={{ textAlign: 'center' }}>ERROR: {error}</Text>
+      </View>
+    );
+  }
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        <Text style={{ textAlign: 'center' }}>Loading...</Text>
+      </View>
+    );
+  }
+  if (steps.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        <Text style={{ textAlign: 'center' }}>No lesson yet for this topic.</Text>
+      </View>
+    );
+  }
 
   // The backdrop stays on the most recent "scene" step until a new one starts.
   let backdrop = null;
@@ -147,7 +195,7 @@ export default function LearnScreen({ route, navigation }) {
         <Btn title="Previous" icon="arrow-back" variant="outlined" height={48} disabled={index === 0} onPress={prev} style={{ flex: 1 }} />
         <Text style={{ fontWeight: '700', paddingHorizontal: 12 }}>{index + 1} / {steps.length}</Text>
         {atEnd ? (
-          <Btn title="Take the test" icon="quiz" height={48} onPress={() => navigation.push('Test', { topic })} style={{ flex: 1 }} />
+          <Btn title="Take the test" icon="quiz" height={48} onPress={() => navigation.navigate('Test', { topic })} style={{ flex: 1 }} />
         ) : (
           <Btn title="Next" iconRight="arrow-forward" height={48} onPress={next} style={{ flex: 1 }} />
         )}
