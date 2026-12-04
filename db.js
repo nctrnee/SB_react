@@ -26,16 +26,16 @@ export class AuthError extends Error {}
 // ---------------------------------------------------------------------------
 // Database
 // ---------------------------------------------------------------------------
-const DB_NAME = 'sagipbuhay_v5.db'; // bumped from v3 to start from a clean file
+const DB_NAME = 'sagipbuhay_v6.db'; // new file because the table keys were renamed
 
 const SCHEMA = [
-  'CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, created_at TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS topics (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS lesson_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id INTEGER NOT NULL, step_no INTEGER NOT NULL, kind TEXT NOT NULL, speaker TEXT, message TEXT NOT NULL, icon TEXT, FOREIGN KEY (topic_id) REFERENCES topics(id))',
-  'CREATE TABLE IF NOT EXISTS questions (id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id INTEGER NOT NULL, scenario TEXT NOT NULL, explanation TEXT NOT NULL, FOREIGN KEY (topic_id) REFERENCES topics(id))',
-  'CREATE TABLE IF NOT EXISTS choices (id INTEGER PRIMARY KEY AUTOINCREMENT, question_id INTEGER NOT NULL, choice_text TEXT NOT NULL, is_correct INTEGER NOT NULL, FOREIGN KEY (question_id) REFERENCES questions(id))',
-  'CREATE TABLE IF NOT EXISTS scores (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, topic_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, lives_left INTEGER NOT NULL, status TEXT NOT NULL, played_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id), FOREIGN KEY (topic_id) REFERENCES topics(id))',
-  'CREATE TABLE IF NOT EXISTS score_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, score_id INTEGER NOT NULL, question_id INTEGER NOT NULL, choice_id INTEGER, is_correct INTEGER NOT NULL, seconds_used INTEGER NOT NULL, FOREIGN KEY (score_id) REFERENCES scores(id), FOREIGN KEY (question_id) REFERENCES questions(id), FOREIGN KEY (choice_id) REFERENCES choices(id))',
+  'CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, created_at TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS topics (topic_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS lesson_steps (lesson_step_id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id INTEGER NOT NULL, step_no INTEGER NOT NULL, kind TEXT NOT NULL, speaker TEXT, message TEXT NOT NULL, icon TEXT, FOREIGN KEY (topic_id) REFERENCES topics(topic_id))',
+  'CREATE TABLE IF NOT EXISTS questions (question_id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id INTEGER NOT NULL, scenario TEXT NOT NULL, explanation TEXT NOT NULL, FOREIGN KEY (topic_id) REFERENCES topics(topic_id))',
+  'CREATE TABLE IF NOT EXISTS choices (choice_id INTEGER PRIMARY KEY AUTOINCREMENT, question_id INTEGER NOT NULL, choice_text TEXT NOT NULL, is_correct INTEGER NOT NULL, FOREIGN KEY (question_id) REFERENCES questions(question_id))',
+  'CREATE TABLE IF NOT EXISTS scores (score_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, topic_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, lives_left INTEGER NOT NULL, status TEXT NOT NULL, played_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(user_id), FOREIGN KEY (topic_id) REFERENCES topics(topic_id))',
+  'CREATE TABLE IF NOT EXISTS score_answers (score_answer_id INTEGER PRIMARY KEY AUTOINCREMENT, score_id INTEGER NOT NULL, question_id INTEGER NOT NULL, choice_id INTEGER, is_correct INTEGER NOT NULL, seconds_used INTEGER NOT NULL, FOREIGN KEY (score_id) REFERENCES scores(score_id), FOREIGN KEY (question_id) REFERENCES questions(question_id), FOREIGN KEY (choice_id) REFERENCES choices(choice_id))',
 ];
 
 let db;
@@ -142,7 +142,7 @@ export const AppDb = {
   async signUp(username, displayName, password) {
     await AppDb.open();
     const name = username.trim();
-    const taken = await db.getAllAsync('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [name]);
+    const taken = await db.getAllAsync('SELECT user_id FROM users WHERE username = ? COLLATE NOCASE', [name]);
     if (taken.length > 0) throw new AuthError('That username is already taken.');
     const shown = displayName.trim() === '' ? name : displayName.trim();
     const r = await db.runAsync(
@@ -158,16 +158,16 @@ export const AppDb = {
     if (rows.length === 0) throw new AuthError('Wrong username or password.');
     const r = rows[0];
     if (r.password_hash !== (await hash(r.username, password))) throw new AuthError('Wrong username or password.');
-    return { id: r.id, username: r.username, displayName: r.display_name };
+    return { id: r.user_id, username: r.username, displayName: r.display_name };
   },
 
   // ---- learning and testing ----
   async topics() {
     await AppDb.open();
     const rows = await db.getAllAsync(
-      'SELECT t.id, t.name, t.description, COUNT(q.id) AS n FROM topics t LEFT JOIN questions q ON q.topic_id = t.id GROUP BY t.id ORDER BY t.id'
+      'SELECT t.topic_id, t.name, t.description, COUNT(q.question_id) AS n FROM topics t LEFT JOIN questions q ON q.topic_id = t.topic_id GROUP BY t.topic_id ORDER BY t.topic_id'
     );
-    return rows.map((r) => ({ id: r.id, name: r.name, description: r.description, questionCount: r.n }));
+    return rows.map((r) => ({ id: r.topic_id, name: r.name, description: r.description, questionCount: r.n }));
   },
 
 async lessonSteps(topicId) {
@@ -211,11 +211,11 @@ async saveGame({ userId, topicId, score, total, livesLeft, status, answers }) {
   async scoresFor(userId) {
     await AppDb.open();
     const rows = await db.getAllAsync(
-      'SELECT s.id, t.name AS topic, s.score, s.total, s.status, s.played_at FROM scores s JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ? ORDER BY s.played_at DESC',
+      'SELECT s.score_id, t.name AS topic, s.score, s.total, s.status, s.played_at FROM scores s JOIN topics t ON t.topic_id = s.topic_id WHERE s.user_id = ? ORDER BY s.played_at DESC',
       [userId]
     );
     return rows.map((r) => ({
-      id: r.id, topic: r.topic, score: r.score, total: r.total, status: r.status, playedAt: r.played_at,
+      id: r.score_id, topic: r.topic, score: r.score, total: r.total, status: r.status, playedAt: r.played_at,
     }));
   },
 
@@ -223,11 +223,11 @@ async saveGame({ userId, topicId, score, total, livesLeft, status, answers }) {
     await AppDb.open();
     const rows = await db.getAllAsync(
       `SELECT q.scenario, q.explanation, c.choice_text AS picked, a.is_correct, a.seconds_used,
-        (SELECT choice_text FROM choices WHERE question_id = q.id AND is_correct = 1 LIMIT 1) AS correct_text
+        (SELECT choice_text FROM choices WHERE question_id = q.question_id AND is_correct = 1 LIMIT 1) AS correct_text
        FROM score_answers a
-       JOIN questions q ON q.id = a.question_id
-       LEFT JOIN choices c ON c.id = a.choice_id
-       WHERE a.score_id = ? ORDER BY a.id`,
+       JOIN questions q ON q.question_id = a.question_id
+       LEFT JOIN choices c ON c.choice_id = a.choice_id
+       WHERE a.score_id = ? ORDER BY a.score_answer_id`,
       [scoreId]
     );
     return rows.map((r) => ({
